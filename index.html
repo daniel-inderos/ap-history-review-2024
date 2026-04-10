@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake</title>
+<style>
+html, body {
+    background: #222;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+}
+* { padding: 0; margin: 0; box-sizing: border-box; }
+#canvas {
+    display: block;
+    width: min(96vw, 96vh);
+    height: min(96vw, 96vh);
+    image-rendering: pixelated;
+}
+</style>
+</head>
+<body>
+<canvas id="canvas" width="960" height="960"></canvas>
+<script>
+(()=>{
+"use strict";
+
+const HEAD_IMG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAeCAIAAAC0Ujn1AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAACISURBVEhLYzT6b8RAG8AEpWkAhqbRiLDm+IXdmh9s/6AsVEBQPYrRR9lOg4QYGSEiQDD7/+zpDNOhHFSQyZCZypgK5TAw/P//H0ha/zKFGz0ajWgAi9HAUIMDqBAOAFUEBlAhJEBDV9Ml8VEd0DcaqQVGjUYDo0ajgVGj0cCo0Whg1GgUwMAAALLWOQ8+iXf4AAAAAElFTkSuQmCC";
+const RED_HEAD_IMG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAeCAIAAAC0Ujn1AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAABqSURBVEhL7dTBCoAwDAPQKv3yfvegao04g+Jph0EeA8eMOcyxJW2UFc8B5qzu9todE9IaJuQ3v1djuGfBi5IRd4BGBELl/PYouQL6jeSlGrtWsPQBoYKlzpyHT3cIUTVRNVE1UTVR9YPZBhFIRBU6iU6lAAAAAElFTkSuQmCC";
+
+class Segment {
+    constructor(x, y, dir) { this.x = x; this.y = y; this.dir = dir; }
+    collides(t) { return this.xx == t.xx && this.yy == t.yy; }
+    get xx() { return Math.round(this.x / scl); }
+    get yy() { return Math.round(this.y / scl); }
+}
+
+class Snake {
+    constructor(x, y, len, color) {
+        this.x = x; this.y = y; this.color = color;
+        this.body = []; this.dir = {x:0,y:0}; this.newDir = {x:0,y:0};
+        this.greenFace = new Image(); this.greenFace.src = HEAD_IMG;
+        this.redFace = new Image(); this.redFace.src = RED_HEAD_IMG;
+        this.face = this.greenFace;
+        for (var i = 0; i < len; i++)
+            this.body.push(new Segment((this.x - i) * scl, this.y * scl, {x:1, y:0}));
+    }
+    update() {
+        if (this.isDead) return;
+        if ((keys.a || keys.arrowleft) && this.dir.x == 0) { this.newDir.x = -1; this.newDir.y = 0; }
+        if ((keys.d || keys.arrowright) && this.dir.x == 0) { this.newDir.x = 1; this.newDir.y = 0; }
+        if ((keys.s || keys.arrowdown) && this.dir.y == 0) { this.newDir.y = 1; this.newDir.x = 0; }
+        if ((keys.w || keys.arrowup) && this.dir.y == 0) { this.newDir.y = -1; this.newDir.x = 0; }
+        if (this.dir.x == 0 && this.dir.y == 0 && this.newDir.x == 0 && this.newDir.y == 0) return;
+
+        if ((this.head.x / scl).toFixed(1).substr(-1) == "0" && (this.head.y / scl).toFixed(1).substr(-1) == "0") {
+            if (this.checkDeath() && !this.isDead) return this.die();
+            if (!(this.body[1].xx == this.head.xx + this.newDir.x && this.body[1].yy == this.head.yy + this.newDir.y)) {
+                this.dir.x = this.newDir.x; this.dir.y = this.newDir.y;
+                this.head.dir.x = this.dir.x; this.head.dir.y = this.dir.y;
+            }
+            for (let i = this.length - 1; i > 0; i--) {
+                this.body[i].dir.x = (this.body[i-1].x - this.body[i].x) / scl;
+                this.body[i].dir.y = (this.body[i-1].y - this.body[i].y) / scl;
+            }
+        }
+        this.body.forEach(s => { s.x += s.dir.x * speed; s.y += s.dir.y * speed; });
+    }
+    draw(ctx) {
+        this.body.forEach(s => { ctx.fillStyle = this.color; ctx.fillRect(s.x, s.y, scl, scl); });
+        ctx.drawImage(this.face, this.head.x, this.head.y, scl, scl);
+    }
+    appendNew() { let t = this.tail; this.body.push(new Segment(t.x, t.y, {x:0,y:0})); }
+    checkDeath() {
+        if (this.head.xx >= tileCount || this.head.yy >= tileCount || this.head.xx < 0 || this.head.yy < 0) return true;
+        for (let i = 1; i < this.length; i++) if (this.head.collides(this.body[i])) return true;
+        return false;
+    }
+    die() {
+        this.isDead = true;
+        let c = this.color; this.color = "red"; this.face = this.redFace;
+        setTimeout(() => { this.color = c; this.face = this.greenFace;
+            setTimeout(() => { this.color = "red"; this.face = this.redFace; }, 200);
+        }, 200);
+    }
+    get length() { return this.body.length; }
+    get head() { return this.body[0]; }
+    get tail() { return this.body[this.body.length - 1]; }
+    get xx() { return this.head.xx; }
+    get yy() { return this.head.yy; }
+}
+
+class Food {
+    constructor(x, y, padding) {
+        this.xx = x; this.yy = y; this.padding = padding; this.p = padding; this.color = "red";
+    }
+    generateNew() {
+        this.xx = Math.round(Math.random() * (tileCount - 1));
+        this.yy = Math.round(Math.random() * (tileCount - 1));
+        let hit = false;
+        snake.body.forEach(s => { if (s.xx == this.xx && this.yy == s.yy) hit = true; });
+        if (hit) this.generateNew(); else this.p = scl / 2;
+    }
+    draw(ctx) {
+        ctx.fillStyle = this.color;
+        ctx.fillRect(this.x + this.p, this.y + this.p, scl - 2*this.p, scl - 2*this.p);
+        if (this.p > this.padding) this.p--;
+    }
+    get x() { return this.xx * scl; }
+    get y() { return this.yy * scl; }
+}
+
+let food, highScore, ctx, score = 0;
+
+window.tileCount = 11;
+window.speed = 7;
+window.keys = {};
+
+function gameLoop() {
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    food.draw(ctx);
+    window.snake.update();
+    window.snake.draw(ctx);
+    ctx.font = (1.5 * scl) + "px Arial";
+    ctx.fillStyle = "#fff";
+    ctx.fillText(score, canvas.width/2 - ctx.measureText(score).width/2, 2.5*scl);
+    ctx.font = (0.5 * scl) + "px Arial";
+    ctx.fillStyle = "#fff";
+    ctx.fillText("High score: " + highScore, canvas.width/2 - ctx.measureText("High score: " + highScore).width/2, 3.5*scl);
+    if (window.snake.head.collides(food)) { food.generateNew(); window.snake.appendNew(); score++; }
+    if (score > highScore) { highScore = score; try { localStorage.setItem("_hscore", highScore); } catch(e){} }
+}
+
+window.onload = function() {
+    let c = document.querySelector("#canvas");
+    ctx = c.getContext("2d");
+    window.scl = c.width / tileCount;
+    food = new Food(6, Math.floor(tileCount/2), 5);
+    window.snake = new Snake(4, Math.floor(tileCount/2), 3, "rgb(50, 255, 50)");
+    try { highScore = parseInt(localStorage.getItem("_hscore")) || 0; } catch(e) { highScore = 0; }
+    setInterval(gameLoop, 1000/90);
+};
+
+document.addEventListener("keydown", e => {
+    if (window.snake && window.snake.isDead) window.location.reload();
+    keys[e.key.toLowerCase()] = true;
+});
+document.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+})();
+</script>
+</body>
+</html>
